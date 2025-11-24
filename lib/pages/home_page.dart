@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import '../controllers/home_controller.dart';
 import '../widgets/study_card.dart';
 import '../widgets/responsive_grid.dart';
 import '../widgets/section_title.dart';
-import '../services/supabase_service.dart';
-import 'create_note_page.dart';
-import 'create_flashcard_page.dart';
-import 'planner_page.dart';
+import '../pages/saved_notes_page.dart';
+import '../pages/create_note_page.dart';
+import '../pages/create_flashcard_page.dart';
+import '../pages/planner_page.dart';
+import '../pages/saved_flashcards_page.dart';
+
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -15,11 +18,10 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final SupabaseService _supabase = SupabaseService();
+  final HomeController controller = HomeController();
 
   List<Map<String, dynamic>> subjects = [];
   List<Map<String, dynamic>> filteredSubjects = [];
-
   bool loading = true;
 
   @override
@@ -29,81 +31,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadSubjects() async {
-    try {
-      final data = await _supabase.fetchSubjects();
-      setState(() {
-        subjects = data;
-        filteredSubjects = data; // initial display
-        loading = false;
-      });
-    } catch (e) {
-      debugPrint('Error loading subjects: $e');
-      setState(() => loading = false);
-    }
-  }
-
-  void _filterSubjects(String query) {
-    final lower = query.toLowerCase();
-
+    final data = await controller.loadSubjects();
     setState(() {
-      filteredSubjects = subjects.where((subject) {
-        final name = subject["name"].toString().toLowerCase();
-        final desc = (subject["description"] ?? "").toString().toLowerCase();
-
-        return name.contains(lower) || desc.contains(lower);
-      }).toList();
+      subjects = data;
+      filteredSubjects = data;
+      loading = false;
     });
   }
 
-  Future<void> _showAddSubjectDialog() async {
-    final TextEditingController nameController = TextEditingController();
-    final TextEditingController descriptionController = TextEditingController();
-
-    await showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text("Add Subject"),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: "Subject Name"),
-              ),
-              TextField(
-                controller: descriptionController,
-                decoration: const InputDecoration(labelText: "Description"),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (nameController.text.trim().isEmpty) return;
-
-                try {
-                  await _supabase.addSubject(
-                    nameController.text.trim(),
-                    descriptionController.text.trim(),
-                  );
-
-                  Navigator.pop(context);
-                  _loadSubjects();
-                } catch (e) {
-                  debugPrint("Error adding subject: $e");
-                }
-              },
-              child: const Text("Add"),
-            ),
-          ],
-        );
-      },
-    );
+  void _searchSubjects(String query) {
+    setState(() {
+      filteredSubjects = controller.filterSubjects(subjects, query);
+    });
   }
 
   @override
@@ -124,7 +63,6 @@ class _HomePageState extends State<HomePage> {
             color: Colors.black,
           ),
         ),
-        centerTitle: false,
         actions: const [
           Icon(Icons.person_outline, color: Colors.black),
           SizedBox(width: 12),
@@ -142,85 +80,40 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 🔍 SEARCH BAR WITH NOTES & FLASHCARDS BUTTONS
             Row(
               children: [
                 Expanded(
                   child: TextField(
-                    onChanged: _filterSubjects,
+                    onChanged: _searchSubjects,
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search, size: 26),
                       hintText: 'Find study materials or subjects...',
                       filled: true,
                       fillColor: Colors.white,
-                      contentPadding:
-                      const EdgeInsets.symmetric(vertical: 18),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(40),
-                        borderSide:
-                        BorderSide(color: Colors.grey.shade300),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
-
-                // 📒 NOTES BUTTON
-                InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const SavedNotesPage(),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(40),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        )
-                      ],
+                _circleButton(
+                  icon: Icons.note,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const SavedNotesPage(),
                     ),
-                    child: const Icon(Icons.note, size: 24),
                   ),
                 ),
-
                 const SizedBox(width: 12),
-
-                // 🃏 FLASHCARDS BUTTON
-                InkWell(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                        const SavedFlashcardsPage(),
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(40),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        )
-                      ],
+                _circleButton(
+                  icon: Icons.style,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const SavedFlashcardsPage(),
                     ),
-                    child: const Icon(Icons.style, size: 24),
                   ),
                 ),
               ],
@@ -230,11 +123,10 @@ class _HomePageState extends State<HomePage> {
             const SectionTitle('Start Being a Model Student'),
             const SizedBox(height: 12),
 
-            // CARDS
             ResponsiveGrid(children: [
               StudyCard(
                 'Create notes',
-                'Manually or with the help of AI',
+                'Manually or with AI',
                 icon: Icons.edit_note,
                 onTap: () {
                   Navigator.push(
@@ -247,7 +139,7 @@ class _HomePageState extends State<HomePage> {
               ),
               StudyCard(
                 'Create flashcards',
-                'Manually or with the help of AI',
+                'Manually or with AI',
                 icon: Icons.style,
                 onTap: () {
                   if (subjects.isEmpty) {
@@ -271,7 +163,7 @@ class _HomePageState extends State<HomePage> {
               ),
               StudyCard(
                 'Plan your days ahead',
-                'Schedule subjects, study time, and exams',
+                'Schedule study time',
                 icon: Icons.calendar_month,
                 onTap: () {
                   Navigator.push(
@@ -282,28 +174,12 @@ class _HomePageState extends State<HomePage> {
                   );
                 },
               ),
-              const StudyCard(
-                'Focus study',
-                'Avoid distractions with Pomodoro timer',
-                icon: Icons.timer,
-              ),
-              const StudyCard(
-                'Upload a file',
-                'Get notes or flashcards automatically',
-                icon: Icons.upload_file,
-              ),
-              const StudyCard(
-                'Record lecture',
-                'Turn your voice into notes or flashcards',
-                icon: Icons.mic,
-              ),
             ]),
 
             const SizedBox(height: 36),
             const SectionTitle('Subjects'),
             const SizedBox(height: 12),
 
-            // SUBJECT LIST (filtered)
             ResponsiveGrid(
               children: filteredSubjects.isEmpty
                   ? [const Text("No subjects found.")]
@@ -331,97 +207,20 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddSubjectDialog,
-        label: const Text("Add Subject"),
-        icon: const Icon(Icons.add),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
-}
 
-// Simple placeholder pages so navigation works.
-// Replace with your real implementations later.
-
-class SavedNotesPage extends StatelessWidget {
-  const SavedNotesPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text("Saved Notes")),
-      body: const Center(
-        child: Text("Your saved notes will appear here."),
-      ),
-    );
-  }
-}
-
-class SavedFlashcardsPage extends StatefulWidget {
-  const SavedFlashcardsPage({super.key});
-
-  @override
-  State<SavedFlashcardsPage> createState() => _SavedFlashcardsPageState();
-}
-
-class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
-  final SupabaseService _supabase = SupabaseService();
-
-  List<Map<String, dynamic>> flashcards = [];
-  bool loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadFlashcards();
-  }
-
-  Future<void> _loadFlashcards() async {
-    try {
-      final data = await _supabase.fetchFlashcards();
-
-      setState(() {
-        flashcards = data;
-        loading = false;
-      });
-    } catch (e) {
-      debugPrint("Error loading flashcards: $e");
-      setState(() => loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text("Saved Flashcards")),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : flashcards.isEmpty
-          ? const Center(child: Text("No flashcards found."))
-          : ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: flashcards.length,
-        itemBuilder: (context, index) {
-          final card = flashcards[index];
-
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: ListTile(
-              title: Text(
-                card['front'],
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(card['back']),
-              ),
-            ),
-          );
-        },
+  Widget _circleButton({required IconData icon, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(40),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 24),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:math';
 import '../services/supabase_service.dart';
 
 class SavedFlashcardsPage extends StatefulWidget {
@@ -13,7 +14,6 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
 
   List<Map<String, dynamic>> flashcards = [];
   List<Map<String, dynamic>> subjects = [];
-
   bool loading = true;
   int? selectedSubjectId;
 
@@ -25,9 +25,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
 
   Future<void> _loadInitialData() async {
     try {
-      final sub = await _supabase.fetchSubjects();
-      subjects = sub;
-
+      subjects = await _supabase.fetchSubjects();
       await _loadFlashcards();
     } catch (e) {
       debugPrint("Error loading: $e");
@@ -38,9 +36,12 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
     setState(() => loading = true);
 
     try {
-      final data = await _supabase.fetchFlashcards(
-        subjectId: selectedSubjectId,
-      );
+      final data = await _supabase.fetchFlashcards(subjectId: selectedSubjectId);
+
+      // Add "flipped" state to each card
+      for (var c in data) {
+        c["flipped"] = false;
+      }
 
       setState(() {
         flashcards = data;
@@ -52,64 +53,17 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
     }
   }
 
-  // =========================
-  // Flashcard Flip Widget
-  // =========================
-  Widget buildFlippableCard(Map<String, dynamic> card) {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          card['flipped'] = !(card['flipped'] ?? false);
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.blueGrey.shade50,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [
-            BoxShadow(color: Colors.black12, blurRadius: 4)
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              (card['flipped'] ?? false) ? card['back'] : card['front'],
-              style: const TextStyle(fontSize: 18),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit),
-                  onPressed: () => editFlashcardDialog(card),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => deleteFlashcard(card['id']),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =========================
-  // Delete Flashcard
-  // =========================
-  void deleteFlashcard(int id) async {
+  // =========================================================
+  // DELETE FLASHCARD
+  // =========================================================
+  Future<void> deleteFlashcard(int id) async {
     await _supabase.deleteFlashcard(id);
     _loadFlashcards();
   }
 
-  // =========================
-  // Edit Flashcard Dialog
-  // =========================
+  // =========================================================
+  // EDIT FLASHCARD
+  // =========================================================
   void editFlashcardDialog(Map<String, dynamic> card) {
     final frontCtrl = TextEditingController(text: card['front']);
     final backCtrl = TextEditingController(text: card['back']);
@@ -121,15 +75,20 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: frontCtrl, decoration: const InputDecoration(labelText: "Front")),
-            TextField(controller: backCtrl, decoration: const InputDecoration(labelText: "Back")),
+            TextField(
+              controller: frontCtrl,
+              decoration: const InputDecoration(labelText: "Front"),
+            ),
+            TextField(
+              controller: backCtrl,
+              decoration: const InputDecoration(labelText: "Back"),
+            ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Cancel"),
-          ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Cancel")),
           ElevatedButton(
             onPressed: () async {
               await _supabase.updateFlashcard(
@@ -147,50 +106,141 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
     );
   }
 
-  // =========================
-  // BUILD UI
-  // =========================
+  // =========================================================
+  // FLIPPABLE FLASHCARD UI WITH ANIMATION
+  // =========================================================
+  Widget buildFlipCard(Map<String, dynamic> card) {
+    return TweenAnimationBuilder(
+      tween: Tween<double>(begin: 0, end: card["flipped"] ? 1 : 0),
+      duration: const Duration(milliseconds: 300),
+      builder: (context, value, child) {
+        final isBack = value >= 0.5;
+
+        return GestureDetector(
+          onTap: () {
+            setState(() {
+              card["flipped"] = !card["flipped"];
+            });
+          },
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.rotationY(pi * value),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              height: 180,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.08),
+                    blurRadius: 6,
+                    offset: const Offset(0, 3),
+                  )
+                ],
+              ),
+              child: isBack
+                  ? Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.rotationY(pi),
+                child: flashcardBack(card),
+              )
+                  : flashcardFront(card),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // FRONT
+  Widget flashcardFront(Map<String, dynamic> card) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          card['front'],
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const Spacer(),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.edit),
+              onPressed: () => editFlashcardDialog(card),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete, color: Colors.red),
+              onPressed: () => deleteFlashcard(card["id"]),
+            ),
+          ],
+        )
+      ],
+    );
+  }
+
+  // BACK
+  Widget flashcardBack(Map<String, dynamic> card) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          card['back'],
+          style: const TextStyle(fontSize: 20),
+        ),
+        const Spacer(),
+        const Align(
+          alignment: Alignment.bottomRight,
+          child: Icon(Icons.flip, color: Colors.grey),
+        )
+      ],
+    );
+  }
+
+  // =========================================================
+  // PAGE UI
+  // =========================================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Saved Flashcards"),
+
         actions: [
-          // SUBJECT FILTER DROPDOWN
           DropdownButton<int?>(
             value: selectedSubjectId,
             dropdownColor: Colors.white,
+            underline: const SizedBox(),
             items: [
               const DropdownMenuItem(
                 value: null,
                 child: Text("All Subjects"),
               ),
-              ...subjects.map((s) {
-                return DropdownMenuItem(
-                  value: s['id'],
-                  child: Text(s['name']),
-                );
-              }),
+              ...subjects.map((s) => DropdownMenuItem(
+                value: s['id'],
+                child: Text(s['name']),
+              )),
             ],
             onChanged: (value) {
-              setState(() {
-                selectedSubjectId = value;
-              });
+              setState(() => selectedSubjectId = value);
               _loadFlashcards();
             },
           ),
           const SizedBox(width: 12),
         ],
       ),
+
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : flashcards.isEmpty
           ? const Center(child: Text("No flashcards found."))
           : ListView.separated(
         padding: const EdgeInsets.all(16),
+        itemBuilder: (context, index) =>
+            buildFlipCard(flashcards[index]),
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
         itemCount: flashcards.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, i) => buildFlippableCard(flashcards[i]),
       ),
     );
   }
