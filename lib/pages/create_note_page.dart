@@ -3,7 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/openai_service.dart';
 
 class NotesCreatorPage extends StatefulWidget {
-  const NotesCreatorPage({super.key});
+  final String userId; // ✅ Added userId parameter
+
+  const NotesCreatorPage({
+    super.key,
+    required this.userId, // ✅ Required parameter
+  });
 
   @override
   State<NotesCreatorPage> createState() => _NotesCreatorPageState();
@@ -33,27 +38,31 @@ class _NotesCreatorPageState extends State<NotesCreatorPage> {
       );
       _contentController.text = text;
 
-      // ✅ Automatically save AI-generated notes to Supabase
       final supabase = Supabase.instance.client;
       await supabase.from('notes').insert({
         'title': title,
         'content': text,
-        'is_ai_generated': true,
+        'user_id': widget.userId,
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('AI-generated note "$title" saved!')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('AI-generated note "$title" saved!')),
+        );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('AI generation failed: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('AI generation failed: $e')),
+        );
+      }
     } finally {
-      setState(() => loadingAI = false);
+      if (mounted) {
+        setState(() => loadingAI = false);
+      }
     }
   }
 
-  // ✅ Save manually created note to Supabase
   Future<void> saveNote() async {
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
@@ -71,32 +80,39 @@ class _NotesCreatorPageState extends State<NotesCreatorPage> {
       await supabase.from('notes').insert({
         'title': title,
         'content': content,
-        'is_ai_generated': false,
+        'user_id': widget.userId,
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Note "$title" saved to Supabase!')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Note "$title" saved to Supabase!')),
+        );
 
-      _titleController.clear();
-      _contentController.clear();
+        _titleController.clear();
+        _contentController.clear();
+      }
     } catch (e) {
-      print("Supabase error: $e");  // <--- This will print the full error
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error saving note: $e')),
-      );
+      print("Supabase error: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error saving note: $e')),
+        );
+      }
     }
   }
 
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Create Note"),
-        actions: [
-          IconButton(icon: const Icon(Icons.save), onPressed: saveNote),
-        ],
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
@@ -104,7 +120,10 @@ class _NotesCreatorPageState extends State<NotesCreatorPage> {
           children: [
             TextField(
               controller: _titleController,
-              decoration: const InputDecoration(labelText: 'Title'),
+              decoration: const InputDecoration(
+                labelText: 'Title',
+                border: OutlineInputBorder(),
+              ),
             ),
             const SizedBox(height: 16),
             Expanded(
@@ -112,16 +131,48 @@ class _NotesCreatorPageState extends State<NotesCreatorPage> {
                 controller: _contentController,
                 maxLines: null,
                 expands: true,
-                decoration: const InputDecoration(labelText: 'Content'),
+                textAlignVertical: TextAlignVertical.top,
+                decoration: const InputDecoration(
+                  labelText: 'Content',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
               ),
             ),
             const SizedBox(height: 16),
-            loadingAI
-                ? const CircularProgressIndicator()
-                : ElevatedButton.icon(
-              onPressed: generateAIContent,
-              icon: const Icon(Icons.smart_toy),
-              label: const Text('Generate with AI'),
+            // Bottom buttons row
+            Row(
+              children: [
+                // Generate with AI button (Left)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: loadingAI ? null : generateAIContent,
+                    icon: loadingAI
+                        ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                        : const Icon(Icons.smart_toy),
+                    label: const Text('Generate with AI'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // Save button (Right)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: saveNote,
+                    icon: const Icon(Icons.save),
+                    label: const Text('Save'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

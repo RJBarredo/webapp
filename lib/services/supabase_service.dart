@@ -3,19 +3,31 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class SupabaseService {
   final SupabaseClient client = Supabase.instance.client;
 
+  String? get currentUserId => client.auth.currentUser?.id;
 
   Future<List<Map<String, dynamic>>> fetchSubjects() async {
-    final data = await client.from('subject').select();
+    final userId = currentUserId;
+    if (userId == null) return [];
+
+    final data = await client
+        .from('subjects')
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(data);
   }
 
   Future<Map<String, dynamic>> addSubject(String name, String desc) async {
+    final userId = currentUserId;
+    if (userId == null) throw Exception("User not logged in");
+
     try {
       final data = await client
-          .from('subject')
+          .from('subjects')
           .insert({
         'name': name,
         'description': desc,
+        'user_id': userId,
       })
           .select();
 
@@ -25,14 +37,15 @@ class SupabaseService {
     }
   }
 
-
-
   Future<void> addNote(String title, String content, {bool isAI = false}) async {
+    final userId = currentUserId;
+    if (userId == null) throw Exception("User not logged in");
+
     try {
       await client.from('notes').insert({
         'title': title,
         'content': content,
-        'is_ai_generated': isAI,
+        'user_id': userId,
       });
     } catch (e) {
       throw Exception("Failed to add note: $e");
@@ -40,24 +53,31 @@ class SupabaseService {
   }
 
   Future<List<Map<String, dynamic>>> fetchNotes() async {
+    final userId = currentUserId;
+    if (userId == null) return [];
+
     final data = await client
         .from('notes')
         .select()
+        .eq('user_id', userId)
         .order('created_at', ascending: false);
 
     return List<Map<String, dynamic>>.from(data);
   }
 
- //Flashcard Add
   Future<void> addFlashcard({
-    required int subjectId,
+    required String subjectId,
     required String front,
     required String back,
     bool isAI = false,
   }) async {
+    final userId = currentUserId;
+    if (userId == null) throw Exception("User not logged in");
+
     try {
       await client.from('flashcards').insert({
         'subject_id': subjectId,
+        'user_id': userId,
         'front': front,
         'back': back,
         'is_ai_generated': isAI,
@@ -66,10 +86,11 @@ class SupabaseService {
       throw Exception("Failed to add flashcard: $e");
     }
   }
+  Future<List<Map<String, dynamic>>> fetchFlashcards({String? subjectId}) async {
+    final userId = currentUserId;
+    if (userId == null) return [];
 
-  //Flashcard Retrieve
-  Future<List<Map<String, dynamic>>> fetchFlashcards({int? subjectId}) async {
-    var query = client.from('flashcards').select();
+    var query = client.from('flashcards').select().eq('user_id', userId);
 
     if (subjectId != null) {
       query = query.eq('subject_id', subjectId);
@@ -79,9 +100,7 @@ class SupabaseService {
     return List<Map<String, dynamic>>.from(data);
   }
 
-//Flashcard Delete and Update
-
-  Future<void> updateFlashcard(int id, String front, String back) async {
+  Future<void> updateFlashcard(String id, String front, String back) async {
     try {
       await client.from('flashcards').update({
         'front': front,
@@ -92,7 +111,7 @@ class SupabaseService {
     }
   }
 
-  Future<void> deleteFlashcard(int id) async {
+  Future<void> deleteFlashcard(String id) async {
     try {
       await client.from('flashcards').delete().eq('id', id);
     } catch (e) {
