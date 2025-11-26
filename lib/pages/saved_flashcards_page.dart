@@ -85,6 +85,95 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
     }
   }
 
+  Future<void> deleteFlashcardGroup(String title) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        title: const Text("Delete Flashcard Group"),
+        content: Text(
+          "Are you sure you want to delete all flashcards in \"$title\"?\n\nThis will permanently delete ${groupedFlashcards[title]?.length ?? 0} flashcard(s).",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text("Delete"),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final userId = currentUserId;
+      if (userId == null) return;
+
+      try {
+        print("Attempting to delete flashcard group: $title for user: $userId");
+
+        // Delete all flashcards with this title
+        final response = await _supabase
+            .from('flashcards')
+            .delete()
+            .eq('title', title)
+            .eq('user_id', userId)
+            .select();
+
+        print("Delete response: $response");
+
+        if (response.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  "No flashcards found or you don't have permission to delete them",
+                ),
+                backgroundColor: AppColors.error,
+              ),
+            );
+          }
+          return;
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                "Deleted ${response.length} flashcard(s) from \"$title\"",
+              ),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
+
+        // If we're currently viewing this group, go back to the list
+        if (selectedTitle == title) {
+          setState(() {
+            selectedTitle = null;
+            currentCardIndex = 0;
+          });
+        }
+
+        await _loadFlashcards();
+      } catch (e) {
+        print("Error deleting flashcard group: $e");
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text("Error deleting flashcards: $e"),
+              backgroundColor: AppColors.error,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
+      }
+    }
+  }
+
   void editFlashcardDialog(Map<String, dynamic> card) {
     final frontCtrl = TextEditingController(text: card['front']);
     final backCtrl = TextEditingController(text: card['back']);
@@ -142,10 +231,13 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
           ElevatedButton(
             onPressed: () async {
               try {
-                await _supabase.from('flashcards').update({
-                  'front': frontCtrl.text.trim(),
-                  'back': backCtrl.text.trim(),
-                }).eq('id', card['id']);
+                await _supabase
+                    .from('flashcards')
+                    .update({
+                      'front': frontCtrl.text.trim(),
+                      'back': backCtrl.text.trim(),
+                    })
+                    .eq('id', card['id']);
                 Navigator.pop(context);
                 _loadFlashcards();
               } catch (e) {
@@ -185,15 +277,15 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                     color: Colors.black.withOpacity(0.08),
                     blurRadius: 6,
                     offset: const Offset(0, 3),
-                  )
+                  ),
                 ],
               ),
               child: isBack
                   ? Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.rotationY(pi),
-                child: flashcardBack(card),
-              )
+                      alignment: Alignment.center,
+                      transform: Matrix4.rotationY(pi),
+                      child: flashcardBack(card),
+                    )
                   : flashcardFront(card),
             ),
           ),
@@ -230,7 +322,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
               onPressed: () => deleteFlashcard(card["id"].toString()),
             ),
           ],
-        )
+        ),
       ],
     );
   }
@@ -253,7 +345,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
         const Align(
           alignment: Alignment.bottomRight,
           child: Icon(Icons.flip, color: AppColors.accent, size: 20),
-        )
+        ),
       ],
     );
   }
@@ -307,7 +399,9 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
   }
 
   Widget _buildBrowseMode() {
-    return selectedTitle == null ? _buildSetsList() : _buildFlashcardsCarousel();
+    return selectedTitle == null
+        ? _buildSetsList()
+        : _buildFlashcardsCarousel();
   }
 
   Widget _buildSetsList() {
@@ -338,8 +432,24 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
               '$count flashcard${count > 1 ? 's' : ''}',
               style: const TextStyle(color: AppColors.accent),
             ),
-            trailing: const Icon(Icons.arrow_forward_ios,
-                size: 16, color: AppColors.accent),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.error,
+                  ),
+                  onPressed: () => deleteFlashcardGroup(title),
+                  tooltip: 'Delete group',
+                ),
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  size: 16,
+                  color: AppColors.accent,
+                ),
+              ],
+            ),
             onTap: () {
               setState(() {
                 selectedTitle = title;
@@ -404,11 +514,11 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                       onPressed: isFirstCard
                           ? null
                           : () {
-                        _pageController.previousPage(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      },
+                              _pageController.previousPage(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOut,
+                              );
+                            },
                     ),
                     Expanded(
                       child: Padding(
@@ -438,19 +548,16 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                       onPressed: isLastCard
                           ? null
                           : () {
-                        _pageController.nextPage(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      },
+                              _pageController.nextPage(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOut,
+                              );
+                            },
                     ),
                   ],
                 ),
               ),
-              Divider(
-                height: 1,
-                color: AppColors.accent.withOpacity(0.2),
-              ),
+              Divider(height: 1, color: AppColors.accent.withOpacity(0.2)),
               Expanded(
                 flex: 1,
                 child: Column(
@@ -492,7 +599,9 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                                 borderRadius: BorderRadius.circular(8),
                                 border: isActive
                                     ? Border.all(
-                                    color: AppColors.primary, width: 2)
+                                        color: AppColors.primary,
+                                        width: 2,
+                                      )
                                     : null,
                               ),
                               child: Row(
@@ -504,8 +613,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                                       color: isActive
                                           ? AppColors.primary
                                           : AppColors.accent,
-                                      borderRadius:
-                                      BorderRadius.circular(50),
+                                      borderRadius: BorderRadius.circular(50),
                                     ),
                                     child: Center(
                                       child: Text(
@@ -522,7 +630,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           card['front'] ?? 'No front text',
@@ -690,11 +798,11 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                 onPressed: isFirstCard
                     ? null
                     : () {
-                  _pageController.previousPage(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
-                  );
-                },
+                        _pageController.previousPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      },
               ),
               Expanded(
                 child: Padding(
@@ -724,11 +832,11 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                 onPressed: isLastCard
                     ? null
                     : () {
-                  _pageController.nextPage(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
-                  );
-                },
+                        _pageController.nextPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      },
               ),
             ],
           ),
@@ -803,65 +911,62 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
             margin: const EdgeInsets.all(16),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: List.generate(
-                options.length,
-                    (index) {
-                  final option = options[index];
-                  final label = String.fromCharCode(65 + index);
+              children: List.generate(options.length, (index) {
+                final option = options[index];
+                final label = String.fromCharCode(65 + index);
 
-                  return SizedBox(
-                    width: double.infinity,
-                    height: 70,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        _handleAnswerSelected(option, currentCard);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: option['isSelected']
+                return SizedBox(
+                  width: double.infinity,
+                  height: 70,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      _handleAnswerSelected(option, currentCard);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: option['isSelected']
+                          ? (option['isCorrect']
+                                ? AppColors.success
+                                : AppColors.error)
+                          : AppColors.cardBackground,
+                      foregroundColor: option['isSelected']
+                          ? Colors.white
+                          : AppColors.textPrimary,
+                      side: BorderSide(
+                        color: option['isSelected']
                             ? (option['isCorrect']
-                            ? AppColors.success
-                            : AppColors.error)
-                            : AppColors.cardBackground,
-                        foregroundColor: option['isSelected']
-                            ? Colors.white
-                            : AppColors.textPrimary,
-                        side: BorderSide(
-                          color: option['isSelected']
-                              ? (option['isCorrect']
-                              ? AppColors.success
-                              : AppColors.error)
-                              : AppColors.accent,
-                          width: 2,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                                  ? AppColors.success
+                                  : AppColors.error)
+                            : AppColors.accent,
+                        width: 2,
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            label,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Expanded(
-                            child: Text(
-                              option['text'],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                          ),
-                        ],
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  );
-                },
-              ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: Text(
+                            option['text'],
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ),
           ),
         ),
@@ -873,10 +978,10 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
               ElevatedButton.icon(
                 onPressed: currentCardIndex > 0
                     ? () {
-                  setState(() {
-                    currentCardIndex--;
-                  });
-                }
+                        setState(() {
+                          currentCardIndex--;
+                        });
+                      }
                     : null,
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('Previous'),
@@ -888,10 +993,10 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
               ElevatedButton.icon(
                 onPressed: currentCardIndex < flashcards.length - 1
                     ? () {
-                  setState(() {
-                    currentCardIndex++;
-                  });
-                }
+                        setState(() {
+                          currentCardIndex++;
+                        });
+                      }
                     : null,
                 icon: const Icon(Icons.arrow_forward),
                 label: const Text('Next'),
@@ -908,9 +1013,9 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
   }
 
   List<Map<String, dynamic>> _generateOptions(
-      Map<String, dynamic> currentCard,
-      List<Map<String, dynamic>> allCards,
-      ) {
+    Map<String, dynamic> currentCard,
+    List<Map<String, dynamic>> allCards,
+  ) {
     final correctAnswer = currentCard['back'];
     final options = <Map<String, dynamic>>[
       {'text': correctAnswer, 'isCorrect': true, 'isSelected': false},
@@ -934,9 +1039,9 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
   }
 
   void _handleAnswerSelected(
-      Map<String, dynamic> selectedOption,
-      Map<String, dynamic> currentCard,
-      ) {
+    Map<String, dynamic> selectedOption,
+    Map<String, dynamic> currentCard,
+  ) {
     final flashcards = groupedFlashcards[selectedTitle] ?? [];
     final isLastQuestion = currentCardIndex == flashcards.length - 1;
 
@@ -976,7 +1081,8 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
   }
 
   void _showTestResults() {
-    final percentage = ((correctAnswers / totalQuestions) * 100).toStringAsFixed(1);
+    final percentage = ((correctAnswers / totalQuestions) * 100)
+        .toStringAsFixed(1);
     final passScore = 70;
     final isPassed = double.parse(percentage) >= passScore;
 
@@ -1016,10 +1122,7 @@ class _SavedFlashcardsPageState extends State<SavedFlashcardsPage> {
                 children: [
                   const Text(
                     'Your Score',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: AppColors.accent,
-                    ),
+                    style: TextStyle(fontSize: 16, color: AppColors.accent),
                   ),
                   const SizedBox(height: 8),
                   Text(

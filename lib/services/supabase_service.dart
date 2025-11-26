@@ -22,14 +22,11 @@ class SupabaseService {
     if (userId == null) throw Exception("User not logged in");
 
     try {
-      final data = await client
-          .from('subjects')
-          .insert({
+      final data = await client.from('subjects').insert({
         'name': name,
         'description': desc,
         'user_id': userId,
-      })
-          .select();
+      }).select();
 
       return Map<String, dynamic>.from(data.first);
     } catch (e) {
@@ -37,7 +34,11 @@ class SupabaseService {
     }
   }
 
-  Future<void> addNote(String title, String content, {bool isAI = false}) async {
+  Future<void> addNote(
+    String title,
+    String content, {
+    bool isAI = false,
+  }) async {
     final userId = currentUserId;
     if (userId == null) throw Exception("User not logged in");
 
@@ -86,7 +87,10 @@ class SupabaseService {
       throw Exception("Failed to add flashcard: $e");
     }
   }
-  Future<List<Map<String, dynamic>>> fetchFlashcards({String? subjectId}) async {
+
+  Future<List<Map<String, dynamic>>> fetchFlashcards({
+    String? subjectId,
+  }) async {
     final userId = currentUserId;
     if (userId == null) return [];
 
@@ -102,10 +106,10 @@ class SupabaseService {
 
   Future<void> updateFlashcard(String id, String front, String back) async {
     try {
-      await client.from('flashcards').update({
-        'front': front,
-        'back': back,
-      }).eq('id', id);
+      await client
+          .from('flashcards')
+          .update({'front': front, 'back': back})
+          .eq('id', id);
     } catch (e) {
       throw Exception("Failed to update flashcard: $e");
     }
@@ -116,6 +120,67 @@ class SupabaseService {
       await client.from('flashcards').delete().eq('id', id);
     } catch (e) {
       throw Exception("Failed to delete flashcard: $e");
+    }
+  }
+
+  Future<void> updateNote(String id, String title, String content) async {
+    final userId = currentUserId;
+    if (userId == null) throw Exception("User not logged in");
+
+    try {
+      print("Attempting to update note - ID: $id, User ID: $userId");
+      final response = await client
+          .from('notes')
+          .update({'title': title, 'content': content})
+          .eq('id', id)
+          .eq('user_id', userId)
+          .select();
+
+      print("Update note response: $response");
+
+      if (response.isEmpty) {
+        throw Exception(
+          "Note not found or you don't have permission to update it",
+        );
+      }
+
+      print("Successfully updated note");
+    } catch (e) {
+      print("Update note error: $e");
+      throw Exception("Failed to update note: $e");
+    }
+  }
+
+  Future<void> deleteNote(String id) async {
+    final userId = currentUserId;
+    if (userId == null) throw Exception("User not logged in");
+
+    try {
+      print("Attempting to delete note - ID: $id, User ID: $userId");
+
+      // Use .select() after delete to get the deleted rows
+      final response = await client
+          .from('notes')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', userId)
+          .select();
+
+      print("Delete note response: $response");
+      print("Response type: ${response.runtimeType}");
+      print("Response length: ${response.length}");
+
+      // Check if anything was actually deleted
+      if (response.isEmpty) {
+        throw Exception(
+          "Note not found or you don't have permission to delete it",
+        );
+      }
+
+      print("Successfully deleted note");
+    } catch (e) {
+      print("Delete note error: $e");
+      throw Exception("Failed to delete note: $e");
     }
   }
 }
