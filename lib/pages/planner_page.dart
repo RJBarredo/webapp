@@ -490,7 +490,6 @@ class _PlannerPageState extends State<PlannerPage> {
                           ),
                         ),
                       ),
-                      // Event indicator dot
                       if (hasEvents)
                         Positioned(
                           bottom: 4,
@@ -654,7 +653,6 @@ class _PlannerPageState extends State<PlannerPage> {
   Widget _buildTasksSidebar(List<Map<String, dynamic>> selectedTasks) {
     return Column(
       children: [
-        // Selected Date Header
         Container(
           color: AppColors.primary,
           padding: const EdgeInsets.all(16),
@@ -674,7 +672,6 @@ class _PlannerPageState extends State<PlannerPage> {
             ],
           ),
         ),
-        // Tasks List
         Expanded(
           child: _buildTasksList(selectedTasks),
         ),

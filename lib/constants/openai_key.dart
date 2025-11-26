@@ -1,2 +1,2 @@
-
-const String openAIApiKey = 'YOUR_OPENAI_KEY';
+const String openAIApiKey =
+    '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';
